@@ -5,9 +5,10 @@ import {
 import './style.css';
 import {
   INTERVALS, intervalSec, fetchKlines, demoKlines, fetchSymbols, fetch24h,
-  subscribeKline, subscribeTickers, splitSymbol, precisionFor, fmtPrice, fmtVol,
+  subscribeKline, subscribeTickers, splitSymbol, displayName, ALIASES, precisionFor, fmtPrice, fmtVol, TZ_SHIFT,
 } from './data.js';
 import { sma, ema, bollinger, rsi, macd, heikinAshi } from './indicators.js';
+import { sessionBoxes, smcStructure, SESSIONS } from './studies.js';
 import { Drawings } from './drawings.js';
 import { icons, toolList } from './icons.js';
 
@@ -38,24 +39,37 @@ const INDICATORS = [
   { id: 'bb', label: 'Bollinger Bands 20, 2', color: '#7f93b3' },
   { id: 'rsi', label: 'RSI 14', color: '#b48cff' },
   { id: 'macd', label: 'MACD 12, 26, 9', color: '#4fa3ff' },
+  { id: 'sessions', label: 'Sessions: Tokyo, London, New York', color: SESSIONS[1].color },
+  { id: 'smc', label: 'SMC order blocks + BOS / CHoCH', color: '#1fbf8f' },
 ];
+
+const GOLD = 'PAXGUSDT';
+const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
 
 const state = {
   symbol: store.get('symbol', 'BTCUSDT'),
   interval: store.get('interval', '1h'),
   chartType: store.get('chartType', 'candles'),
   indicators: store.get('indicators', { volume: true, ma20: true, ma50: true }),
-  watchlist: store.get('watchlist', ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'LINKUSDT', 'DOTUSDT']),
+  watchlist: store.get('watchlist', ['BTCUSDT', GOLD, 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'LINKUSDT', 'DOTUSDT']),
   alerts: store.get('alerts', []),
   theme: store.get('theme', 'dark'),
   logScale: store.get('logScale', false),
-  sidebar: store.get('sidebar', true),
+  sidebar: isMobile() ? false : store.get('sidebar', true),
+  risk: store.get('risk', { account: 1000, riskPct: 1 }),
   bars: [],
   tickers: new Map(),
   demo: false,
 };
-const save = () => ['symbol', 'interval', 'chartType', 'indicators', 'watchlist', 'alerts', 'theme', 'logScale', 'sidebar']
+const save = () => ['symbol', 'interval', 'chartType', 'indicators', 'watchlist', 'alerts', 'theme', 'logScale', 'risk']
   .forEach((k) => store.set(k, state[k]));
+
+// One-time: existing users get Gold added to their saved watchlist.
+if (!store.get('m:gold', false)) {
+  if (!state.watchlist.includes(GOLD)) state.watchlist.splice(1, 0, GOLD);
+  store.set('m:gold', true);
+  store.set('watchlist', state.watchlist);
+}
 
 // ---------------------------------------------------------------------------
 // Chart
@@ -191,7 +205,17 @@ function rebuildSeries() {
 
   setAllData();
   drawAlertLines();
-  drawings?.invalidate();
+  updateStudies();
+}
+
+// Sessions and SMC are drawn on the overlay. Sessions only make sense intraday.
+function updateStudies() {
+  if (!drawings) return;
+  const on = state.indicators;
+  drawings.setStudies({
+    sessions: on.sessions && intervalSec(state.interval) <= 3600 ? sessionBoxes(state.bars, TZ_SHIFT) : null,
+    smc: on.smc ? smcStructure(state.bars) : null,
+  });
 }
 
 function setAllData() {
@@ -234,9 +258,15 @@ function renderLegend(time = hoverTime) {
   const pct = prev ? (chg / prev.close) * 100 : 0;
   const cls = chg >= 0 ? 'up' : 'down';
   const p = precisionFor(b.close);
-  const { base, quote } = splitSymbol(state.symbol);
+  const { name, quote, tag } = displayName(state.symbol);
   const intLabel = INTERVALS.find((i) => i.id === state.interval)?.label;
   const sign = chg >= 0 ? '+' : '';
+  const studyTags = [
+    state.indicators.sessions && (intervalSec(state.interval) <= 3600
+      ? SESSIONS.map((s) => `<span class="lg-ind"><i style="background:${s.color}"></i>${s.name}</span>`).join('')
+      : '<span class="lg-ind">Sessions: switch to 1H or lower</span>'),
+    state.indicators.smc && '<span class="lg-ind"><i style="background:var(--up)"></i>SMC order blocks</span>',
+  ].filter(Boolean).join('');
   const rows = ind
     .filter((i) => !['macdH', 'bbM'].includes(i.id))
     .map((i) => {
@@ -246,14 +276,14 @@ function renderLegend(time = hoverTime) {
       return `<span class="lg-ind"><i style="background:${color}"></i>${i.name} <b style="color:${color}">${v == null ? '—' : fmtPrice(v, i.id === 'rsi' ? 2 : p)}</b></span>`;
     }).join('');
   legendEl.innerHTML = `
-    <div class="lg-title"><b>${base}</b><span>/${quote}</span><span class="dot">·</span>${intLabel}<span class="dot">·</span>Binance${state.demo ? '<span class="demo-tag">DEMO DATA</span>' : ''}</div>
+    <div class="lg-title"><b>${name}</b><span>/${quote}</span>${tag ? `<span class="tag">${tag}</span>` : ''}<span class="dot">·</span>${intLabel}<span class="dot">·</span>Binance${state.demo ? '<span class="demo-tag">DEMO DATA</span>' : ''}</div>
     <div class="lg-ohlc ${cls}">
       <span>O<b>${fmtPrice(b.open, p)}</b></span><span>H<b>${fmtPrice(b.high, p)}</b></span>
       <span>L<b>${fmtPrice(b.low, p)}</b></span><span>C<b>${fmtPrice(b.close, p)}</b></span>
       <span><b>${sign}${fmtPrice(chg, p)} (${sign}${pct.toFixed(2)}%)</b></span>
       ${state.indicators.volume ? `<span>Vol<b>${fmtVol(state.bars[idx]?.volume)}</b></span>` : ''}
     </div>
-    <div class="lg-inds">${rows}</div>`;
+    <div class="lg-inds">${rows}${studyTags}</div>`;
 }
 
 chart.subscribeCrosshairMove((param) => {
@@ -271,6 +301,8 @@ drawings = new Drawings({
   getBars: () => state.bars,
   getIntervalSec: () => intervalSec(state.interval),
   formatPrice: (v) => fmtPrice(v, precisionFor(state.bars.at(-1)?.close ?? v)),
+  getRisk: () => state.risk,
+  onEditPosition: (d) => openPositionModal(d),
   onChange: (items) => store.set('drawings:' + state.symbol, items),
   onToolChange: (tool) => {
     document.querySelectorAll('#toolbar [data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
@@ -305,7 +337,8 @@ async function load() {
   const token = ++loadToken;
   stopKline(); clearInterval(demoTimer);
   $('#loading').hidden = false;
-  $('#symbolName').textContent = state.symbol;
+  $('#symbolName').textContent = ALIASES[state.symbol] ? `${ALIASES[state.symbol].name} · ${state.symbol}` : state.symbol;
+  $('#goldBtn').classList.toggle('active', state.symbol === GOLD);
   document.querySelectorAll('#intervals button').forEach((b) => b.classList.toggle('active', b.dataset.id === state.interval));
 
   let bars;
@@ -321,6 +354,7 @@ async function load() {
   setAllData();
   drawAlertLines();
   drawings.setItems(store.get('drawings:' + state.symbol, []));
+  updateStudies();
   resetView();
   $('#loading').hidden = true;
   renderLegend();
@@ -351,14 +385,15 @@ function onBar(bar) {
   else return;
   updateLast();
   if (hoverTime == null) renderLegend();
-  drawings.invalidate();
+  if (state.indicators.sessions || state.indicators.smc) updateStudies();
+  else drawings.invalidate();
   updateTitle(bar.close);
   checkAlerts(state.symbol, bar.close);
 }
 
 function resetView() {
   const n = state.bars.length;
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 150), to: n + 8 });
+  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - (isMobile() ? 70 : 150)), to: n + (isMobile() ? 4 : 8) });
   main?.priceScale().applyOptions({ autoScale: true });
   $('#autoBtn').classList.add('active');
 }
@@ -372,6 +407,7 @@ function updateTitle(price) {
 }
 
 function setSymbol(sym) {
+  if (isMobile() && state.sidebar) { state.sidebar = false; applySidebar(); }
   if (!sym || sym === state.symbol) return;
   state.symbol = sym;
   lastTitlePrice = null;
@@ -417,12 +453,24 @@ function buildHeader() {
     closeMenus();
     m.hidden = !open;
     btn.classList.toggle('open', open);
+    if (open) {
+      // Fixed positioning so the menu escapes the scrollable top bar on phones.
+      const r = btn.getBoundingClientRect();
+      m.style.top = `${r.bottom + 4}px`;
+      m.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8))}px`;
+    }
   }));
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
 
   $('#themeBtn').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); renderLegend(); });
   $('#fullscreenBtn').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
-  $('#sidebarBtn').addEventListener('click', () => { state.sidebar = !state.sidebar; save(); applySidebar(); });
+  $('#sidebarBtn').addEventListener('click', () => {
+    state.sidebar = !state.sidebar;
+    if (!isMobile()) store.set('sidebar', state.sidebar);
+    applySidebar();
+  });
+  $('#scrim').addEventListener('click', () => { state.sidebar = false; applySidebar(); });
+  $('#goldBtn').addEventListener('click', () => setSymbol(GOLD));
   $('#screenshotBtn').addEventListener('click', screenshot);
   $('#alertBtn').addEventListener('click', () => openAlertModal());
 
@@ -447,6 +495,7 @@ function closeMenus() {
 
 function applySidebar() {
   $('#app').classList.toggle('no-sidebar', !state.sidebar);
+  $('#scrim').hidden = !(state.sidebar && isMobile());
   $('#sidebarBtn').classList.toggle('active', state.sidebar);
 }
 
@@ -512,9 +561,9 @@ function renderWatchlist() {
     return;
   }
   ul.innerHTML = state.watchlist.map((s) => {
-    const { base, quote } = splitSymbol(s);
+    const { name, quote, tag } = displayName(s);
     return `<li data-symbol="${s}" class="${s === state.symbol ? 'active' : ''}" tabindex="0">
-      <span class="wl-sym"><b>${base}</b><small>${quote}</small></span>
+      <span class="wl-sym"><b>${name}</b><small>${tag || quote}</small></span>
       <span class="wl-last">—</span><span class="wl-chg">—</span>
       <button class="wl-del" title="Remove ${s}" aria-label="Remove ${s}">${icons.close}</button></li>`;
   }).join('');
@@ -540,14 +589,15 @@ $('#watchlist').addEventListener('keydown', (e) => {
 
 function renderDetails() {
   const t = state.tickers.get(state.symbol);
-  const { base, quote } = splitSymbol(state.symbol);
+  const { base, quote, name, note } = displayName(state.symbol);
   const last = t?.last ?? state.bars.at(-1)?.close;
   const chg = t ? t.last - t.open : 0;
   const pct = t ? (chg / t.open) * 100 : 0;
   const sign = chg >= 0 ? '+' : '';
   const pos = t && t.high > t.low ? ((t.last - t.low) / (t.high - t.low)) * 100 : 50;
   $('#details').innerHTML = `
-    <div class="d-head"><b>${base}</b><span>${quote ? '/ ' + quote : ''}</span><em>Binance · Spot</em></div>
+    <div class="d-head"><b>${name}</b><span>${quote ? '/ ' + quote : ''}</span><em>Binance · Spot</em></div>
+    ${note ? `<div class="d-note">${note}</div>` : ''}
     <div class="d-price">${fmtPrice(last)} <small>${quote}</small></div>
     <div class="d-chg ${chg >= 0 ? 'up' : 'down'}">${t ? `${sign}${fmtPrice(chg)} (${sign}${pct.toFixed(2)}%)` : '—'} <span>24h</span></div>
     ${t ? `<div class="d-range"><span>${fmtPrice(t.low)}</span><div class="bar"><i style="left:${pos}%"></i></div><span>${fmtPrice(t.high)}</span></div>
@@ -587,9 +637,10 @@ async function renderResults() {
     return;
   }
   if (q !== normQuery()) return; // a newer keystroke is already rendering
-  const score = (s) => (s.symbol === q ? 0 : s.base === q ? 1 : s.symbol.startsWith(q) ? 2 : 3);
+  const aliasHit = (s) => q.length >= 2 && ALIASES[s.symbol]?.keywords.some((k) => k.startsWith(q));
+  const score = (s) => (s.symbol === q ? 0 : aliasHit(s) || s.base === q ? 1 : s.symbol.startsWith(q) ? 2 : 3);
   results = list
-    .filter((s) => s.price > 0 && (!q || s.symbol.includes(q)))
+    .filter((s) => s.price > 0 && (!q || s.symbol.includes(q) || aliasHit(s)))
     .sort((a, b) => score(a) - score(b) || (b.quote === 'USDT') - (a.quote === 'USDT') || a.symbol.localeCompare(b.symbol))
     .slice(0, 60);
   sel = 0;
@@ -603,7 +654,7 @@ function paintResults() {
     const inList = state.watchlist.includes(r.symbol);
     return `<li data-symbol="${r.symbol}" class="${i === sel ? 'sel' : ''}">
       <span class="sr-sym"><b>${r.base}</b><small>/${r.quote}</small></span>
-      <span class="sr-meta">Binance · spot crypto</span>
+      <span class="sr-meta">${ALIASES[r.symbol] ? 'Gold · 1 oz token' : 'Binance · spot crypto'}</span>
       <span class="sr-price">${fmtPrice(r.price)}</span>
       <button class="sr-add${inList ? ' on' : ''}" title="${inList ? 'In watchlist' : 'Add to watchlist'}" aria-label="Add ${r.symbol} to watchlist">${inList ? CHECK_ICON : icons.plus}</button>
     </li>`;
@@ -745,7 +796,49 @@ const tickClock = () => {
 tickClock();
 setInterval(tickClock, 1000);
 
-const toolKeys = { t: 'trend', y: 'ray', h: 'hline', v: 'vline', r: 'rect', f: 'fib', m: 'measure', e: 'eraser' };
+// ---------------------------------------------------------------------------
+// Long / short position editor
+// ---------------------------------------------------------------------------
+const posModal = $('#posModal');
+let editing = null;
+
+function openPositionModal(d) {
+  editing = d;
+  const p = precisionFor(d.a.price);
+  $('#posTitle').textContent = d.type === 'long' ? 'Long position' : 'Short position';
+  $('#posEntry').value = +d.a.price.toFixed(p);
+  $('#posTp').value = +d.tp.toFixed(p);
+  $('#posSl').value = +d.sl.toFixed(p);
+  $('#posAccount').value = state.risk.account;
+  $('#posRisk').value = state.risk.riskPct;
+  updatePosSummary();
+  posModal.showModal();
+}
+
+function updatePosSummary() {
+  const entry = +$('#posEntry').value, tp = +$('#posTp').value, sl = +$('#posSl').value;
+  const account = +$('#posAccount').value, riskPct = +$('#posRisk').value;
+  const risk = Math.abs(entry - sl), reward = Math.abs(tp - entry);
+  const long = editing?.type === 'long';
+  const valid = risk > 0 && (long ? tp > entry && sl < entry : tp < entry && sl > entry);
+  const qty = risk ? (account * riskPct / 100) / risk : 0;
+  $('#posSummary').innerHTML = valid
+    ? `R:R <b>${(reward / risk).toFixed(2)}</b> · Qty <b>${qty.toFixed(qty < 10 ? 4 : 2)}</b> · Risk <b>${fmtPrice(account * riskPct / 100, 2)}</b> · Reward <b>${fmtPrice(qty * reward, 2)}</b>`
+    : `<span class="down">For a ${long ? 'long' : 'short'}, the target must be ${long ? 'above' : 'below'} entry and the stop ${long ? 'below' : 'above'} it.</span>`;
+  $('#posSave').disabled = !valid;
+}
+posModal.addEventListener('input', updatePosSummary);
+$('#posForm').addEventListener('submit', () => {
+  if (!editing) return;
+  const price = +$('#posEntry').value;
+  drawings.update(editing.id, { a: { ...editing.a, price }, b: { ...editing.b, price }, tp: +$('#posTp').value, sl: +$('#posSl').value });
+  state.risk = { account: +$('#posAccount').value || 1000, riskPct: +$('#posRisk').value || 1 };
+  save();
+  drawings.invalidate();
+});
+$('#posDelete').addEventListener('click', () => { if (editing) drawings.remove(editing.id); posModal.close(); });
+
+const toolKeys = { t: 'trend', y: 'ray', h: 'hline', v: 'vline', r: 'rect', f: 'fib', m: 'measure', l: 'long', s: 'short', e: 'eraser' };
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;

@@ -10,6 +10,9 @@ export const icons = {
   rect: s('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
   fib: s('<path d="M3 5h18M3 9.5h18M3 14h18M3 19h18"/>'),
   measure: s('<path d="M5 19 19 5M8 5h11v11"/>'),
+  long: s('<path d="M4 18h16"/><rect x="4" y="5" width="16" height="8" rx="1" opacity=".55"/><path d="m9 10 3-3 3 3M12 7v8"/>'),
+  short: s('<path d="M4 6h16"/><rect x="4" y="11" width="16" height="8" rx="1" opacity=".55"/><path d="m9 14 3 3 3-3M12 17V9"/>'),
+  gold: s('<path d="M3 19h18M5 19l2-6h4l2 6M11 19l2-6h4l2 6M8 13l2-6h4l2 6"/>'),
   eraser: s('<path d="m7 20-3.5-3.5a1.5 1.5 0 0 1 0-2.1L13 4.9a1.5 1.5 0 0 1 2.1 0l4 4a1.5 1.5 0 0 1 0 2.1L10.5 20H20"/><path d="m9 11 6 6"/>'),
   trash: s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
   search: s('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
@@ -35,5 +38,7 @@ export const toolList = [
   { id: 'rect', label: 'Rectangle', key: 'Alt+R' },
   { id: 'fib', label: 'Fib retracement', key: 'Alt+F' },
   { id: 'measure', label: 'Measure', key: 'Alt+M' },
+  { id: 'long', label: 'Long position', key: 'Alt+L' },
+  { id: 'short', label: 'Short position', key: 'Alt+S' },
   { id: 'eraser', label: 'Eraser (click a drawing)', key: 'Alt+E' },
 ];

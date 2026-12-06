@@ -18,6 +18,18 @@ export const INTERVALS = [
 export const intervalSec = (id) => INTERVALS.find((i) => i.id === id)?.sec ?? 3600;
 
 const QUOTES = ['FDUSD', 'USDT', 'USDC', 'TUSD', 'BUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'TRY', 'BRL', 'JPY', 'DAI'];
+// Friendly names for symbols whose ticker is not self-explanatory.
+export const ALIASES = {
+  PAXGUSDT: { name: 'GOLD', note: 'PAX Gold token, tracks 1 troy oz of gold', keywords: ['GOLD', 'XAU'] },
+  XAUTUSDT: { name: 'GOLD', note: 'Tether Gold token, tracks 1 troy oz of gold', keywords: ['GOLD', 'XAU'] },
+};
+
+export function displayName(symbol) {
+  const { base, quote } = splitSymbol(symbol);
+  const a = ALIASES[symbol];
+  return { base, quote, name: a?.name ?? base, tag: a ? base : '', note: a?.note ?? '' };
+}
+
 export function splitSymbol(symbol) {
   const q = QUOTES.find((q) => symbol.endsWith(q) && symbol.length > q.length);
   return q ? { base: symbol.slice(0, -q.length), quote: q } : { base: symbol, quote: '' };

@@ -2,7 +2,8 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#12161f" />
   <meta name="description" content="ZahidView: live crypto charts with indicators, drawing tools, watchlist and price alerts." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <title>ZahidView</title>
@@ -17,6 +18,7 @@
       <button id="symbolBtn" class="symbol-btn" title="Search symbols (/)">
         <span data-icon="search"></span><span id="symbolName">BTCUSDT</span>
       </button>
+      <button id="goldBtn" class="tb-btn gold-btn" title="Gold (PAXG/USDT, tracks 1 oz gold)"><span data-icon="gold"></span><span>Gold</span></button>
       <span class="sep"></span>
       <div id="intervals" class="seg" role="group" aria-label="Timeframe"></div>
       <span class="sep"></span>
@@ -45,6 +47,7 @@
       <div id="loading" class="loading" hidden>Loading…</div>
     </main>
 
+    <div id="scrim" class="scrim" hidden></div>
     <aside id="sidebar" class="sidebar">
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="watchlist" role="tab">Watchlist</button>
@@ -90,6 +93,27 @@
       <div class="actions">
         <button type="button" class="btn ghost" data-close>Cancel</button>
         <button type="submit" class="btn primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="posModal" class="modal small">
+    <form method="dialog" id="posForm">
+      <h2 id="posTitle">Position</h2>
+      <div class="grid2">
+        <label>Entry <input id="posEntry" type="number" step="any" inputmode="decimal" required /></label>
+        <label>Target <input id="posTp" type="number" step="any" inputmode="decimal" required /></label>
+        <label>Stop loss <input id="posSl" type="number" step="any" inputmode="decimal" required /></label>
+        <label>Account size <input id="posAccount" type="number" step="any" min="0" inputmode="decimal" /></label>
+        <label>Risk % <input id="posRisk" type="number" step="0.1" min="0" inputmode="decimal" /></label>
+      </div>
+      <p id="posSummary" class="hint"></p>
+      <p class="hint">Tip: drag the handles on the chart to adjust entry, target, stop and length.</p>
+      <div class="actions">
+        <button type="button" class="btn ghost danger" id="posDelete">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="posSave">Save</button>
       </div>
     </form>
   </dialog>
