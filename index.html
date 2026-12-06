@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="ZahidView: live crypto charts with indicators, drawing tools, watchlist and price alerts." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <title>ZahidView</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="ZahidView home">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" class="brand-tile"/><path d="M8 9h15L9 23h15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Zahid<b>View</b></span>
+      </a>
+      <button id="symbolBtn" class="symbol-btn" title="Search symbols (/)">
+        <span data-icon="search"></span><span id="symbolName">BTCUSDT</span>
+      </button>
+      <span class="sep"></span>
+      <div id="intervals" class="seg" role="group" aria-label="Timeframe"></div>
+      <span class="sep"></span>
+      <div class="dropdown">
+        <button class="tb-btn" data-menu="chartTypeMenu" title="Chart type"><span data-icon="candles"></span><span id="chartTypeLabel">Candles</span><span data-icon="chevron" class="chev"></span></button>
+        <div id="chartTypeMenu" class="menu" hidden></div>
+      </div>
+      <div class="dropdown">
+        <button class="tb-btn" data-menu="indicatorMenu" title="Indicators"><span data-icon="indicators"></span><span>Indicators</span><span data-icon="chevron" class="chev"></span></button>
+        <div id="indicatorMenu" class="menu" hidden></div>
+      </div>
+      <button id="alertBtn" class="tb-btn" title="Create price alert (Alt+A)"><span data-icon="bell"></span><span>Alert</span></button>
+      <span class="spacer"></span>
+      <button id="screenshotBtn" class="icon-btn" title="Download chart image" aria-label="Download chart image"><span data-icon="camera"></span></button>
+      <button id="themeBtn" class="icon-btn" title="Toggle theme" aria-label="Toggle theme"></button>
+      <button id="fullscreenBtn" class="icon-btn" title="Fullscreen" aria-label="Fullscreen"><span data-icon="expand"></span></button>
+      <button id="sidebarBtn" class="icon-btn" title="Toggle watchlist" aria-label="Toggle watchlist"><span data-icon="panel"></span></button>
+    </header>
+
+    <nav id="toolbar" class="toolbar" aria-label="Drawing tools"></nav>
+
+    <main class="chart-wrap">
+      <div id="chart"></div>
+      <svg id="overlay" class="overlay"></svg>
+      <div id="legend" class="legend" aria-live="off"></div>
+      <div id="loading" class="loading" hidden>Loading…</div>
+    </main>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="watchlist" role="tab">Watchlist</button>
+        <button class="tab" data-tab="alerts" role="tab">Alerts <span id="alertCount" class="count"></span></button>
+        <button id="addWatchBtn" class="icon-btn small" title="Add symbol" aria-label="Add symbol"><span data-icon="plus"></span></button>
+      </div>
+      <section id="watchlistPane" class="pane">
+        <div class="wl-head"><span>Symbol</span><span>Last</span><span>Chg%</span></div>
+        <ul id="watchlist" class="watchlist"></ul>
+      </section>
+      <section id="alertsPane" class="pane" hidden>
+        <ul id="alertsList" class="alerts"></ul>
+      </section>
+      <section id="details" class="details"></section>
+    </aside>
+
+    <footer class="statusbar">
+      <span id="status" class="status"><i></i><span>Connecting…</span></span>
+      <span class="spacer"></span>
+      <span id="clock" class="clock"></span>
+      <span class="sep"></span>
+      <button id="logBtn" class="sb-btn" title="Logarithmic scale">log</button>
+      <button id="autoBtn" class="sb-btn active" title="Auto-fit price scale">auto</button>
+      <button id="resetBtn" class="sb-btn" title="Reset chart view">reset</button>
+    </footer>
+  </div>
+
+  <dialog id="searchModal" class="modal">
+    <div class="search-box">
+      <span data-icon="search"></span>
+      <input id="searchInput" type="text" placeholder="Search symbol, e.g. BTC, ETHUSDT" autocomplete="off" spellcheck="false" />
+      <button class="icon-btn" data-close aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <ul id="searchResults" class="search-results"></ul>
+  </dialog>
+
+  <dialog id="alertModal" class="modal small">
+    <form method="dialog" id="alertForm">
+      <h2>Create alert</h2>
+      <label>Symbol <input id="alertSymbol" readonly /></label>
+      <label>Price crosses <input id="alertPrice" type="number" step="any" required /></label>
+      <p class="hint">Fires once when the price crosses this level. Keep the tab open to be notified.</p>
+      <div class="actions">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
