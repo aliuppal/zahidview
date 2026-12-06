@@ -91,9 +91,19 @@ export class Drawings {
     return b[i].time + (l - i) * (b[i + 1].time - b[i].time);
   }
 
+  // lightweight-charts only maps whole logical indexes (fractions return 0), so interpolate.
+  lx(l) {
+    const ts = this.chart.timeScale();
+    const f = Math.floor(l);
+    const c0 = ts.logicalToCoordinate(f);
+    if (l === f || c0 == null) return c0;
+    const c1 = ts.logicalToCoordinate(f + 1);
+    return c1 == null ? c0 : c0 + (l - f) * (c1 - c0);
+  }
+
   xOf(time) {
     const l = this.timeToLogical(time);
-    return l == null ? null : this.chart.timeScale().logicalToCoordinate(l);
+    return l == null ? null : this.lx(l);
   }
   yOf(price) { return this.getSeries().priceToCoordinate(price); }
 
@@ -116,7 +126,8 @@ export class Drawings {
 
   // ---- placing -------------------------------------------------------------
   handleClick(p) {
-    if (this.tool === 'cursor' || this.tool === 'eraser') return;
+    if (this.tool === 'cursor') { this.deselect(); return; }
+    if (this.tool === 'eraser') return;
     const pt = this.fromParam(p);
     if (!pt) return;
     if (ONE_POINT.has(this.tool)) {
@@ -165,17 +176,30 @@ export class Drawings {
   // ---- dragging handles ------------------------------------------------------
   startDrag(e) {
     if (this.tool !== 'cursor') return;
+    const delEl = e.target.closest('[data-del]');
+    if (delEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.remove(delEl.dataset.del);
+      this.selected = null;
+      return;
+    }
     const editEl = e.target.closest('[data-edit]');
     if (editEl) {
       e.preventDefault();
+      this.selected = editEl.dataset.edit;
       const d = this.items.find((x) => x.id === editEl.dataset.edit);
       if (d) this.onEditPosition?.(d);
+      this.invalidate();
       return;
     }
     const h = e.target.closest('[data-pt]');
     if (!h) return;
     e.preventDefault();
     e.stopPropagation();
+    // Pressing on a drawing selects it (shows the delete button); dragging moves it.
+    this.selected = h.dataset.id;
+    this.invalidate();
     const rect = this.svg.getBoundingClientRect();
     const orig = this.items.find((x) => x.id === h.dataset.id);
     this.drag = { id: h.dataset.id, pt: h.dataset.pt, start: this.fromXY(e.clientX - rect.left, e.clientY - rect.top), orig: orig && JSON.parse(JSON.stringify(orig)) };
@@ -218,10 +242,41 @@ export class Drawings {
     for (const d of [...this.items, ...(this.pending ? [this.pending] : [])]) {
       this.cur = d;
       const svg = this.shape(d, w, h);
-      if (svg) parts.push(`<g class="dw${d.id === 'pending' ? ' pending' : ''}" data-id="${d.id}">${svg}</g>`);
+      if (svg) parts.push(`<g class="dw${d.id === 'pending' ? ' pending' : ''}${d.id === this.selected ? ' selected' : ''}" data-id="${d.id}">${svg}</g>`);
     }
     parts.push('</g>');
     this.svg.innerHTML = parts.join('');
+    this.renderDeleteButton(w, h);
+  }
+
+  // Floating delete button next to the selected drawing.
+  renderDeleteButton(w, h) {
+    if (!this.selected || this.tool !== 'cursor') return;
+    const g = this.svg.querySelector('.dw.selected');
+    if (!g) { if (!this.items.some((d) => d.id === this.selected)) this.selected = null; return; }
+    const shapes = [...g.querySelectorAll('.dw-line, .dw-rect, .dw-fib, .dw-measure, .pos-zone, .dw-handle')];
+    if (!shapes.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity;
+    for (const s of shapes) {
+      const b = s.getBBox();
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width);
+    }
+    const cx = Math.max(16, Math.min(x1 + 16, w - 90));
+    const cy = Math.max(16, Math.min(y0 - 16, h - 16));
+    this.svg.insertAdjacentHTML('beforeend',
+      `<g class="dw-del" data-del="${this.selected}" transform="translate(${cx} ${cy})"><title>Delete drawing (Del)</title>` +
+      '<circle r="13"/><path d="M-4.5 -4.5 4.5 4.5M4.5 -4.5 -4.5 4.5"/></g>');
+  }
+
+  deselect() {
+    if (this.selected) { this.selected = null; this.invalidate(); }
+  }
+
+  deleteSelected() {
+    if (!this.selected) return false;
+    this.remove(this.selected);
+    this.selected = null;
+    return true;
   }
 
   label(x, y, text, anchor = 'start', cls = '') {
@@ -239,7 +294,7 @@ export class Drawings {
   }
 
   // Index-space helpers for studies.
-  ix(i) { return this.chart.timeScale().logicalToCoordinate(i); }
+  ix(i) { return this.lx(i); }
 
   renderSessions() {
     const boxes = this.studies.sessions;
@@ -317,13 +372,14 @@ export class Drawings {
     const pill = `${long ? 'Long' : 'Short'} · R:R ${rr.toFixed(2)} · Qty ${qty < 10 ? qty.toFixed(4) : qty.toFixed(2)}${status ? ' · ' + status : ''}`;
     const pillW = Math.max(120, pill.length * 6.3 + 16);
     const tpAbove = yt < ye;
+    const py = Math.max(yt, ys) + 30;
     return `<rect class="pos-zone profit" x="${x}" y="${Math.min(ye, yt)}" width="${width}" height="${Math.abs(yt - ye)}"/>` +
       `<rect class="pos-zone loss" x="${x}" y="${Math.min(ye, ys)}" width="${width}" height="${Math.abs(ys - ye)}"/>` +
       `<line class="pos-entry" x1="${x}" y1="${ye}" x2="${x + width}" y2="${ye}"/>` +
       this.label(x + 4, tpAbove ? yt - 5 : yt + 14, `Target ${fp(d.tp)} (${pct(d.tp)}%)`, 'start', 'pos-tp') +
       this.label(x + 4, tpAbove ? ys + 14 : ys - 5, `Stop ${fp(d.sl)} (${pct(d.sl)}%)`, 'start', 'pos-sl') +
-      `<g class="pos-pill ${st.state}" data-edit="${d.id === 'pending' ? '' : d.id}"><rect x="${cx - pillW / 2}" y="${ye - 10}" width="${pillW}" height="20" rx="4"/>` +
-      `<text x="${cx}" y="${ye + 4}" text-anchor="middle">${esc(pill)}</text></g>` +
+      `<g class="pos-pill ${st.state}" data-edit="${d.id === 'pending' ? '' : d.id}"><rect x="${cx - pillW / 2}" y="${py - 10}" width="${pillW}" height="20" rx="4"/>` +
+      `<text x="${cx}" y="${py + 4}" text-anchor="middle">${esc(pill)}</text></g>` +
       this.handle(d, 'a', xa, ye) + this.handle(d, 'b', xb, ye) +
       this.handle(d, 'tp', xa, yt) + this.handle(d, 'sl', xa, ys);
   }

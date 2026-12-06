@@ -843,7 +843,8 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
   const k = e.key.toLowerCase();
-  if (e.key === 'Escape') { drawings.cancel(); closeMenus(); return; }
+  if (e.key === 'Escape') { if (!drawings.cancel()) drawings.deselect(); closeMenus(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && drawings.deleteSelected()) { e.preventDefault(); return; }
   if (e.altKey && toolKeys[k]) { drawings.setTool(toolKeys[k]); e.preventDefault(); return; }
   if (e.altKey && k === 'a') { openAlertModal(); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -861,3 +862,5 @@ applySidebar();
 applyTheme();
 renderAlerts();
 load();
+
+if (import.meta.env.DEV) window.__zv = { chart, drawings, state };

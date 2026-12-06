@@ -373,6 +373,14 @@ li:hover .wl-del, .wl-del:focus-visible { opacity: 1; }
 .overlay.editing .dw-hit[data-pt] { pointer-events: stroke; cursor: move; touch-action: none; }
 .overlay.editing .dw-grab:hover { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
 
+.overlay .dw.selected .dw-line, .overlay .dw.selected .dw-fib { stroke-width: 2.4; }
+.overlay .dw.selected .dw-rect, .overlay .dw.selected .pos-zone { stroke: var(--accent); stroke-width: 1.5; }
+.overlay .dw.selected .dw-handle { r: 5; fill: var(--accent); }
+.overlay .dw-del { pointer-events: all; cursor: pointer; touch-action: none; }
+.overlay .dw-del circle { fill: var(--down); stroke: var(--bg); stroke-width: 2; }
+.overlay .dw-del path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.overlay .dw-del:hover circle { filter: brightness(1.12); }
+
 /* ---------------------------------------------------------------- studies */
 .overlay .st-session { fill: color-mix(in srgb, var(--c) 9%, transparent); stroke: color-mix(in srgb, var(--c) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 .overlay .st-label { font: 600 10px var(--font); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
